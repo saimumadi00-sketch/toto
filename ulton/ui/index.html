@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ulton</title>
+<style>
+  :root {
+    --bg: #1c1c20;
+    --surface: #26262b;
+    --surface-2: #2f2f35;
+    --surface-3: #38383f;
+    --border: rgba(255,255,255,.07);
+    --text: #ececf1;
+    --muted: #9b9ba6;
+    --faint: #6c6c76;
+    --accent: #ff5c61;
+    --accent-2: #ff8a5c;
+    --accent-soft: rgba(255,92,97,.15);
+    --lock: #a68bfa;
+    --lock-soft: rgba(166,139,250,.14);
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --radius: 14px;
+    --level: 0;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    display: flex; flex-direction: column; overflow: hidden;
+    user-select: none; -webkit-user-select: none;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+  input, select { font: inherit; color: inherit; }
+  svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8;
+        stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* ---------- header ---------- */
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--border);
+  }
+  .orb {
+    --c: var(--accent);
+    width: 34px; height: 34px; border-radius: 50%; flex: none; position: relative;
+    background: radial-gradient(circle at 38% 35%, #fff8 0 8%, var(--c) 32%, color-mix(in srgb, var(--c) 45%, #000) 100%);
+    box-shadow: 0 0 calc(10px + var(--level) * 26px) color-mix(in srgb, var(--c) 70%, transparent);
+    transform: scale(calc(1 + var(--level) * .18));
+    transition: transform .08s linear, box-shadow .08s linear, background .4s;
+  }
+  .orb::after {
+    content: ""; position: absolute; inset: -5px; border-radius: 50%;
+    border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent);
+    animation: breathe 2.8s ease-in-out infinite;
+  }
+  @keyframes breathe { 0%,100% { transform: scale(.92); opacity: .25 } 50% { transform: scale(1.12); opacity: .7 } }
+  body[data-state="processing"] .orb { --c: var(--warn); }
+  body[data-state="processing"] .orb::after { animation-duration: .9s; }
+  body[data-state="awake"] .orb { --c: var(--accent-2); }
+  body[data-state="awake"] .orb::after { animation-duration: 1.3s; }
+  body[data-state="denied"] .orb { --c: var(--lock); }
+  body[data-state="paused"] .orb, body[data-state="error"] .orb, body[data-state="starting"] .orb { --c: #5c5c66; }
+  body[data-state="paused"] .orb::after { animation: none; opacity: 0; }
+
+  .title { flex: 1; min-width: 0; }
+  .title h1 { margin: 0; font: 600 16px/1.2 "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: .2px; }
+  .status { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--muted);
+    transition: background .15s, color .15s;
+  }
+  .icon-btn:hover { background: var(--surface-2); color: var(--text); }
+  .icon-btn.active { color: var(--accent); }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 99px;
+    font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--muted);
+  }
+  .chip svg { width: 13px; height: 13px; }
+  .chip.on { background: var(--lock-soft); color: var(--lock); }
+  .chip.warn { background: rgba(251,191,36,.12); color: var(--warn); cursor: pointer; }
+
+  /* ---------- chat ---------- */
+  main { flex: 1; overflow-y: auto; padding: 18px 16px 8px; scroll-behavior: smooth; }
+  main::-webkit-scrollbar, .sheet-body::-webkit-scrollbar { width: 10px; }
+  main::-webkit-scrollbar-thumb, .sheet-body::-webkit-scrollbar-thumb {
+    background: var(--surface-3); border-radius: 99px; border: 3px solid var(--bg); }
+  .msg { display: flex; margin: 6px 0; animation: pop .22s ease-out; }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px) } }
+  .bubble {
+    max-width: 80%; padding: 9px 13px; border-radius: 18px; user-select: text; -webkit-user-select: text;
+    word-wrap: break-word;
+  }
+  .msg.you { justify-content: flex-end; }
+  .msg.you .bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 6px; }
+  .msg.you .bubble.typed { background: var(--surface-3); color: var(--text); }
+  .msg.ulton .bubble { background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 6px; }
+  .msg .meta { font-size: 11px; color: var(--faint); align-self: flex-end; margin: 0 6px 2px; white-space: nowrap; }
+  .note { text-align: center; color: var(--faint); font-size: 12px; margin: 10px 0; animation: pop .22s ease-out; }
+  .note.lock { color: var(--lock); }
+  .note.lock.bad { color: #f87171; }
+
+  .empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+           text-align: center; color: var(--muted); padding-bottom: 30px; }
+  .empty .big-orb { width: 74px; height: 74px; margin-bottom: 18px; }
+  .empty h2 { margin: 0 0 4px; color: var(--text); font: 600 18px "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+  .suggestions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; max-width: 340px; }
+  .suggestions button {
+    padding: 7px 13px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); font-size: 13px; transition: background .15s;
+  }
+  .suggestions button:hover { background: var(--surface-2); }
+
+  .banner {
+    display: flex; gap: 12px; align-items: center; margin: 0 16px 10px; padding: 12px 14px;
+    background: var(--lock-soft); border: 1px solid rgba(166,139,250,.25); border-radius: var(--radius);
+    font-size: 13px; color: #d7cdfd;
+  }
+  .banner svg { color: var(--lock); width: 20px; height: 20px; }
+  .banner div { flex: 1; }
+
+  /* ---------- composer ---------- */
+  footer { padding: 8px 14px 14px; }
+  .composer {
+    display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 16px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 99px; transition: border-color .15s;
+  }
+  .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  .composer input { flex: 1; background: none; border: 0; outline: 0; padding: 8px 0; }
+  .composer input::placeholder { color: var(--faint); }
+  .send {
+    width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--accent); color: #fff; transition: opacity .15s, transform .1s;
+  }
+  .send:disabled { opacity: .3; cursor: default; }
+  .send:not(:disabled):active { transform: scale(.94); }
+
+  /* ---------- buttons ---------- */
+  .btn {
+    height: 34px; padding: 0 14px; border-radius: 9px; background: var(--surface-3); font-weight: 600; font-size: 13px;
+    display: inline-flex; align-items: center; gap: 7px; transition: filter .15s;
+  }
+  .btn:hover { filter: brightness(1.15); }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.lock { background: var(--lock); color: #1a1530; }
+  .btn svg { width: 15px; height: 15px; }
+
+  /* ---------- settings sheet ---------- */
+  .sheet {
+    position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column;
+    transform: translateX(100%); transition: transform .28s cubic-bezier(.2,.8,.2,1); z-index: 10;
+  }
+  .sheet.open { transform: none; }
+  .sheet-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .sheet-head h2 { margin: 0; font: 600 16px "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+  .sheet-body { flex: 1; overflow-y: auto; padding: 8px 16px 24px; }
+  .section-title { color: var(--muted); font-size: 12px; font-weight: 600; margin: 18px 4px 8px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 52px; }
+  .row + .row { border-top: 1px solid var(--border); }
+  .row .label { flex: 1; min-width: 0; }
+  .row .label small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+  .row.stack { flex-direction: column; align-items: stretch; gap: 8px; }
+  .text-input, select {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 10px; outline: 0; min-width: 0;
+  }
+  .text-input:focus, select:focus { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  select { width: 100%; cursor: pointer; }
+  select option { background: var(--surface-2); }
+
+  .switch { position: relative; width: 40px; height: 22px; flex: none; }
+  .switch input { opacity: 0; position: absolute; inset: 0; margin: 0; cursor: pointer; z-index: 1; }
+  .switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--surface-3); transition: background .18s; }
+  .switch span::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+    background: #cfcfd6; transition: transform .18s, background .18s;
+  }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(18px); background: #fff; }
+  .switch.lock input:checked + span { background: var(--lock); }
+
+  .segmented { display: flex; background: var(--surface-2); border-radius: 9px; padding: 3px; gap: 3px; }
+  .segmented button { flex: 1; padding: 6px 8px; border-radius: 7px; font-size: 13px; color: var(--muted); }
+  .segmented button.on { background: var(--surface-3); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px #0005; }
+
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .preset {
+    position: relative; text-align: left; padding: 11px 11px 10px; border-radius: 12px; background: var(--surface-2);
+    border: 1.5px solid transparent; transition: border-color .15s, background .15s;
+  }
+  .preset:hover { background: var(--surface-3); }
+  .preset.on { border-color: var(--accent); background: var(--accent-soft); }
+  .preset b { display: block; font-size: 13px; }
+  .preset small { color: var(--muted); font-size: 11.5px; line-height: 1.3; display: block; margin-top: 2px; }
+  .preset .play {
+    position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--surface-3); color: var(--text);
+  }
+  .preset .play svg { width: 11px; height: 11px; fill: currentColor; stroke: none; }
+
+  .slider { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
+  .slider label { font-size: 13px; }
+  .slider output { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .slider input { grid-column: 1 / -1; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 99px;
+    background: linear-gradient(to right, var(--accent) var(--p, 50%), var(--surface-3) var(--p, 50%));
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; margin-top: -6px;
+    background: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+  input[type=range].lock::-webkit-slider-runnable-track {
+    background: linear-gradient(to right, var(--lock) var(--p, 50%), var(--surface-3) var(--p, 50%)); }
+  input[type=range].lock::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--lock-soft); }
+  input[type=range]:disabled { opacity: .35; cursor: default; }
+
+  details summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px;
+                    color: var(--muted); font-size: 13px; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary svg { width: 14px; height: 14px; transition: transform .2s; }
+  details[open] summary svg { transform: rotate(90deg); }
+  details .sliders { display: grid; gap: 12px; margin-top: 12px; }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--faint); }
+  .status-dot.ok { background: var(--ok); }
+  .status-dot.warn { background: var(--warn); }
+  .about { text-align: center; color: var(--faint); font-size: 12px; margin-top: 22px; }
+
+  /* ---------- enrollment modal ---------- */
+  .modal { position: fixed; inset: 0; background: #0009; display: none; place-items: center; z-index: 20; padding: 20px;
+           backdrop-filter: blur(6px); }
+  .modal.open { display: grid; animation: fade .2s; }
+  @keyframes fade { from { opacity: 0 } }
+  .dialog { width: 100%; max-width: 400px; background: var(--surface); border: 1px solid var(--border);
+            border-radius: 18px; padding: 22px; text-align: center; box-shadow: 0 20px 60px #0008; }
+  .dialog h3 { margin: 0 0 4px; font: 600 17px "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+  .dialog .sub { color: var(--muted); font-size: 13px; }
+  .steps { display: flex; gap: 4px; margin: 18px 0; }
+  .steps i { flex: 1; height: 4px; border-radius: 99px; background: var(--surface-3); transition: background .3s; }
+  .steps i.done { background: var(--lock); }
+  .steps i.now { background: color-mix(in srgb, var(--lock) 50%, var(--surface-3)); }
+  .sentence { font-size: 18px; line-height: 1.4; min-height: 76px; display: grid; place-items: center; margin: 4px 0 10px; }
+  .listening { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; min-height: 22px; }
+  .listening .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lock); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .2 } }
+  .dialog .actions { margin-top: 18px; display: flex; justify-content: center; gap: 8px; }
+</style>
+</head>
+<body data-state="starting">
+
+<header>
+  <div class="orb" id="orb"></div>
+  <div class="title">
+    <h1>Ulton</h1>
+    <div class="status" id="status">Starting up…</div>
+  </div>
+  <span class="chip" id="lockChip" title="Voice lock"></span>
+  <button class="icon-btn" id="pauseBtn" title="Pause listening"></button>
+  <button class="icon-btn" id="settingsBtn" title="Settings">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+  </button>
+</header>
+
+<main id="chat">
+  <div class="empty" id="empty">
+    <div class="orb big-orb"></div>
+    <h2 id="emptyTitle">Say “Ulton”</h2>
+    <div>then tell me what to do — or type below.</div>
+    <div class="suggestions">
+      <button>What time is it?</button>
+      <button>Open notepad</button>
+      <button>System status</button>
+      <button>Search YouTube for lofi</button>
+      <button>Tell me a joke</button>
+    </div>
+  </div>
+</main>
+
+<div class="banner" id="enrollBanner" hidden>
+  <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+  <div><b>Voice lock isn't set up.</b><br>Teach Ulton your voice so it ignores everyone else.</div>
+  <button class="btn lock" data-action="enroll">Set up</button>
+</div>
+
+<footer>
+  <form class="composer" id="composer">
+    <input id="input" placeholder="Type a command…" autocomplete="off">
+    <button class="send" id="sendBtn" disabled title="Send">
+      <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+  </form>
+</footer>
+
+<!-- ======================= settings ======================= -->
+<section class="sheet" id="sheet">
+  <div class="sheet-head">
+    <button class="icon-btn" id="closeSettings" title="Back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h2>Settings</h2>
+  </div>
+  <div class="sheet-body">
+
+    <div class="section-title">Voice</div>
+    <div class="card">
+      <div class="row stack">
+        <div class="presets" id="presets">
+          <button class="preset" data-preset="natural"><span class="play" title="Preview"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg></span><b>Natural</b><small>Calm, deep, human</small></button>
+          <button class="preset" data-preset="synthetic"><span class="play" title="Preview"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg></span><b>Synthetic</b><small>Smooth AI shimmer</small></button>
+          <button class="preset" data-preset="machine"><span class="play" title="Preview"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg></span><b>Machine</b><small>Heavy, cold, robotic</small></button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="label">Base voice</div>
+        <select id="voiceSel" style="width:auto;max-width:60%"></select>
+      </div>
+      <div class="row">
+        <div class="label">Engine<small id="engineHint"></small></div>
+        <div class="segmented" id="engineSeg">
+          <button data-v="neural">Neural</button><button data-v="windows">Offline</button>
+        </div>
+      </div>
+      <div class="row stack">
+        <details>
+          <summary><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>Fine-tune</summary>
+          <div class="sliders" id="sliders"></div>
+        </details>
+        <div><button class="btn primary" id="previewBtn"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M7 4l13 8-13 8z"/></svg>Preview voice</button></div>
+      </div>
+    </div>
+
+    <div class="section-title">Voice lock</div>
+    <div class="card">
+      <div class="row">
+        <div class="label">Only obey my voice<small>Other people's commands are refused. Typing always works.</small></div>
+        <label class="switch lock"><input type="checkbox" id="lockOn"><span></span></label>
+      </div>
+      <div class="row">
+        <div class="label" id="lockStatus"></div>
+        <button class="btn" data-action="enroll" id="enrollBtn">Record</button>
+      </div>
+      <div class="row">
+        <div class="label">Set strictness automatically</div>
+        <label class="switch lock"><input type="checkbox" id="thAuto"><span></span></label>
+      </div>
+      <div class="row stack">
+        <div class="slider">
+          <label for="th">Strictness<small style="display:block;color:var(--muted);font-size:12px">Higher blocks others better, but may reject you on a bad mic day</small></label>
+          <output id="thOut"></output>
+          <input type="range" class="lock" id="th" min="0.5" max="0.95" step="0.01">
+        </div>
+      </div>
+    </div>
+
+    <div class="section-title">General</div>
+    <div class="card">
+      <div class="row">
+        <div class="label">Wake word</div>
+        <input class="text-input" id="wake" style="width:130px">
+      </div>
+      <div class="row">
+        <div class="label">Only respond after the wake word</div>
+        <label class="switch"><input type="checkbox" id="requireWake"><span></span></label>
+      </div>
+      <div class="row">
+        <div class="label">Start with Windows</div>
+        <label class="switch"><input type="checkbox" id="autostart"><span></span></label>
+      </div>
+      <div class="row">
+        <div class="label">Start hidden in the tray</div>
+        <label class="switch"><input type="checkbox" id="startMin"><span></span></label>
+      </div>
+      <div class="row stack">
+        <div class="label">Microphone<small>Takes effect after restarting Ulton</small></div>
+        <select id="micSel"></select>
+      </div>
+    </div>
+
+    <div class="section-title">Apps &amp; websites</div>
+    <div class="card">
+      <div class="row">
+        <div class="label">Things Ulton can open<small>Add your own apps and sites to the list</small></div>
+        <button class="btn" data-action="open_config">Edit list</button>
+      </div>
+      <div class="row">
+        <div class="label">Data folder<small>Settings, voiceprint, logs</small></div>
+        <button class="btn" data-action="open_data">Open</button>
+      </div>
+    </div>
+
+    <div class="about" id="about"></div>
+  </div>
+</section>
+
+<!-- ======================= enrollment ======================= -->
+<div class="modal" id="enrollModal">
+  <div class="dialog">
+    <h3>Teach Ulton your voice</h3>
+    <div class="sub" id="enrollSub">Read each sentence out loud, at your normal distance from the mic.</div>
+    <div class="steps" id="steps"></div>
+    <div class="sentence" id="sentence">Getting the microphone ready…</div>
+    <div class="listening" id="enrollStatus"></div>
+    <div class="actions"><button class="btn" id="enrollClose">Cancel</button></div>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const ICON = {
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  micOff: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M9 9v2a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11.7 5.2M19 11a7 7 0 0 1-.6 2.8M12 18v3"/></svg>',
+  lock: '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  unlock: '<svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>',
+};
+const SLIDERS = [
+  ["pitch", "Pitch", -40, 10, 1, v => `${v > 0 ? "+" : ""}${v} Hz`],
+  ["rate", "Speed", -30, 20, 1, v => `${v > 0 ? "+" : ""}${v}%`],
+  ["deep", "Low undertone", 0, 1, .01, v => Math.round(v * 100) + "%"],
+  ["metal", "Synthetic shimmer", 0, 1, .01, v => Math.round(v * 100) + "%"],
+  ["reverb", "Room", 0, 1, .01, v => Math.round(v * 100) + "%"],
+];
+const STATUS = {
+  starting: () => "Starting up…",
+  standby: () => `Listening for “${cap(S.settings.wake_word)}”`,
+  awake: () => "I'm listening…",
+  processing: () => "Thinking…",
+  speaking: () => "Speaking",
+  denied: () => "Voice not recognised",
+  paused: () => "Paused — microphone off",
+  error: () => "No microphone — type commands below",
+};
+const S = { settings: null, state: "starting", lock: {}, paused: false };
+const cap = (s) => (s || "").charAt(0).toUpperCase() + (s || "").slice(1);
+const api = () => window.pywebview.api;
+
+/* ---------------- events from Python ---------------- */
+window.ulton = {
+  events(list) { list.forEach(handle); },
+};
+function handle(e) {
+  switch (e.type) {
+    case "log": addLog(e.who, e.text, e.time, e.typed); break;
+    case "state": setState(e.name); break;
+    case "level": document.documentElement.style.setProperty("--level", Math.min(1, e.v).toFixed(3)); break;
+    case "lock": S.lock = e.lock; renderLock(); break;
+    case "paused": S.paused = e.v; renderPause(); break;
+    case "need_enroll": $("#enrollBanner").hidden = false; break;
+    case "enroll": enrollEvent(e); break;
+    case "settings": S.settings = e.settings; renderSettings(); break;
+  }
+}
+
+function setState(name) {
+  S.state = name;
+  document.body.dataset.state = name;
+  $("#status").textContent = (STATUS[name] || STATUS.standby)();
+}
+
+function addLog(who, text, time, typed) {
+  $("#empty")?.remove();
+  const chat = $("#chat");
+  const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
+  let el;
+  if (who === "you" || who === "ulton") {
+    el = document.createElement("div");
+    el.className = "msg " + who;
+    const b = document.createElement("div");
+    b.className = "bubble" + (typed ? " typed" : "");
+    b.textContent = text;
+    const m = document.createElement("span");
+    m.className = "meta"; m.textContent = time;
+    who === "you" ? el.append(m, b) : el.append(b, m);
+  } else {
+    el = document.createElement("div");
+    el.className = "note" + (who === "lock" ? " lock" + (/REJECT|refus/i.test(text) ? " bad" : "") : "");
+    el.textContent = text;
+  }
+  chat.append(el);
+  while (chat.children.length > 300) chat.firstElementChild.remove();
+  if (atBottom || who === "you") chat.scrollTop = chat.scrollHeight;
+}
+
+function renderPause() {
+  const b = $("#pauseBtn");
+  b.innerHTML = S.paused ? ICON.micOff : ICON.mic;
+  b.title = S.paused ? "Resume listening" : "Pause listening";
+  b.classList.toggle("active", S.paused);
+}
+
+function renderLock() {
+  const L = S.lock, chip = $("#lockChip");
+  chip.className = "chip"; chip.onclick = null;
+  if (!L.enabled) { chip.innerHTML = ICON.unlock + "Lock off"; }
+  else if (!L.loaded) { chip.innerHTML = ICON.lock + "Loading"; }
+  else if (!L.enrolled) { chip.className = "chip warn"; chip.innerHTML = ICON.lock + "Set up"; chip.onclick = startEnroll; }
+  else { chip.className = "chip on"; chip.innerHTML = ICON.lock + "Locked"; }
+  if (L.enrolled) $("#enrollBanner").hidden = true;
+  $("#lockStatus").innerHTML = L.enrolled
+    ? `<span class="status-dot ok"></span>Your voice is recorded<small>Auto strictness: ${(L.calibrated ?? .75).toFixed(2)}</small>`
+    : `<span class="status-dot warn"></span>Your voice isn't recorded yet`;
+  $("#enrollBtn").textContent = L.enrolled ? "Re-record" : "Record";
+  $("#enrollBtn").className = L.enrolled ? "btn" : "btn lock";
+}
+
+/* ---------------- composer ---------------- */
+$("#input").addEventListener("input", (e) => $("#sendBtn").disabled = !e.target.value.trim());
+$("#composer").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("#input").value.trim();
+  if (!v) return;
+  api().send(v);
+  $("#input").value = ""; $("#sendBtn").disabled = true;
+});
+document.querySelectorAll(".suggestions button").forEach(b => b.onclick = () => api().send(b.textContent));
+$("#pauseBtn").onclick = () => api().toggle_pause();
+
+/* ---------------- settings ---------------- */
+$("#settingsBtn").onclick = () => $("#sheet").classList.add("open");
+$("#closeSettings").onclick = () => $("#sheet").classList.remove("open");
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#sheet").classList.remove("open"); });
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-action]");
+  if (!a) return;
+  if (a.dataset.action === "enroll") startEnroll();
+  else api()[a.dataset.action]();
+});
+
+function fillRange(r) {
+  const p = (r.value - r.min) / (r.max - r.min) * 100;
+  r.style.setProperty("--p", p + "%");
+}
+
+function buildSliders() {
+  const box = $("#sliders");
+  SLIDERS.forEach(([key, label, min, max, step, fmt]) => {
+    const w = document.createElement("div");
+    w.className = "slider";
+    w.innerHTML = `<label>${label}</label><output></output><input type="range" min="${min}" max="${max}" step="${step}" data-key="${key}">`;
+    const r = w.querySelector("input"), o = w.querySelector("output");
+    r.addEventListener("input", () => { o.textContent = fmt(+r.value); fillRange(r);
+      S.settings.tts[key] = +r.value; S.settings.tts.preset = "custom"; renderPresets(); });
+    r.addEventListener("change", save);
+    r._sync = () => { r.value = S.settings.tts[key]; o.textContent = fmt(+r.value); fillRange(r); };
+    box.append(w);
+  });
+}
+
+function renderPresets() {
+  document.querySelectorAll(".preset").forEach(p => p.classList.toggle("on", p.dataset.preset === S.settings.tts.preset));
+}
+
+function renderSettings() {
+  const s = S.settings, t = s.tts;
+  $("#wake").value = s.wake_word;
+  $("#requireWake").checked = s.require_wake_word;
+  $("#autostart").checked = s.autostart;
+  $("#startMin").checked = s.start_minimized;
+  $("#lockOn").checked = s.voice_lock;
+  const auto = typeof s.voice_threshold !== "number";
+  $("#thAuto").checked = auto;
+  $("#th").disabled = auto;
+  $("#th").value = auto ? (S.lock.calibrated ?? .75) : s.voice_threshold;
+  $("#thOut").textContent = (+$("#th").value).toFixed(2); fillRange($("#th"));
+
+  $("#voiceSel").innerHTML = s.voices.map(v => `<option value="${v.id}">${v.label}</option>`).join("");
+  $("#voiceSel").value = t.voice;
+  $("#voiceSel").disabled = t.engine !== "neural";
+  document.querySelectorAll("#engineSeg button").forEach(b => b.classList.toggle("on", b.dataset.v === t.engine));
+  $("#engineHint").textContent = t.engine === "neural" ? "Natural sounding, needs internet" : "Windows voice, works offline";
+  document.querySelectorAll("#sliders input").forEach(r => r._sync());
+  renderPresets();
+
+  $("#micSel").innerHTML = `<option value="">Windows default</option>` +
+    s.mics.map(m => `<option value="${m.index}">${m.name}</option>`).join("");
+  $("#micSel").value = s.mic_index ?? "";
+  $("#about").textContent = `Ulton ${s.version}`;
+}
+
+function save() { api().save_settings(S.settings); }
+
+$("#wake").addEventListener("change", (e) => { S.settings.wake_word = e.target.value.trim().toLowerCase() || "ulton"; save(); setState(S.state); });
+[["#requireWake", "require_wake_word"], ["#autostart", "autostart"], ["#startMin", "start_minimized"], ["#lockOn", "voice_lock"]]
+  .forEach(([sel, key]) => $(sel).addEventListener("change", (e) => { S.settings[key] = e.target.checked; save(); }));
+$("#thAuto").addEventListener("change", (e) => {
+  S.settings.voice_threshold = e.target.checked ? "auto" : +$("#th").value; renderSettings(); save(); });
+$("#th").addEventListener("input", (e) => { $("#thOut").textContent = (+e.target.value).toFixed(2); fillRange(e.target); });
+$("#th").addEventListener("change", (e) => { S.settings.voice_threshold = +e.target.value; save(); });
+$("#micSel").addEventListener("change", (e) => { S.settings.mic_index = e.target.value === "" ? null : +e.target.value; save(); });
+$("#voiceSel").addEventListener("change", (e) => { S.settings.tts.voice = e.target.value; save(); api().preview(S.settings.tts); });
+document.querySelectorAll("#engineSeg button").forEach(b => b.onclick = () => {
+  S.settings.tts.engine = b.dataset.v; renderSettings(); save(); });
+document.querySelectorAll(".preset").forEach(p => p.onclick = () => {
+  const name = p.dataset.preset;
+  Object.assign(S.settings.tts, S.settings.presets[name], { preset: name });
+  renderSettings(); save();
+  api().preview(S.settings.tts);          // picking a preset plays it
+});
+$("#previewBtn").onclick = () => api().preview(S.settings.tts);
+
+/* ---------------- enrollment ---------------- */
+function startEnroll() {
+  $("#enrollModal").classList.add("open");
+  $("#steps").innerHTML = "";
+  $("#sentence").textContent = "Getting the microphone ready…";
+  $("#enrollStatus").innerHTML = "";
+  $("#enrollClose").textContent = "Cancel";
+  $("#enrollSub").textContent = "Read each sentence out loud, at your normal distance from the mic.";
+  api().enroll_start();
+}
+$("#enrollClose").onclick = () => { api().enroll_cancel(); $("#enrollModal").classList.remove("open"); };
+function enrollEvent(e) {
+  if (e.kind === "prompt") {
+    $("#steps").innerHTML = Array.from({ length: e.total }, (_, i) =>
+      `<i class="${i < e.i - 1 ? "done" : i === e.i - 1 ? "now" : ""}"></i>`).join("");
+    $("#sentence").textContent = `“${e.sentence}”`;
+  } else if (e.kind === "status") {
+    const live = /Listening/.test(e.text);
+    $("#enrollStatus").innerHTML = (live ? '<span class="dot"></span>' : "") + e.text;
+  } else if (e.kind === "done") {
+    $("#steps").querySelectorAll("i").forEach(i => i.className = "done");
+    $("#enrollSub").textContent = "All set.";
+    $("#sentence").textContent = "Ulton now knows your voice and will ignore everyone else.";
+    $("#enrollStatus").textContent = `Strictness ${e.threshold.toFixed(2)}`;
+    $("#enrollClose").textContent = "Done";
+  } else if (e.kind === "closed") {
+    $("#enrollModal").classList.remove("open");
+  }
+}
+
+/* ---------------- boot ---------------- */
+buildSliders();
+window.addEventListener("pywebviewready", async () => {
+  const init = await api().ready();
+  S.settings = init.settings; S.lock = init.lock; S.paused = init.paused;
+  renderSettings(); renderLock(); renderPause(); setState(init.state);
+  init.history.forEach(h => addLog(h.who, h.text, h.time, h.typed));
+  if (init.need_enroll) $("#enrollBanner").hidden = false;
+});
+</script>
+</body>
+</html>

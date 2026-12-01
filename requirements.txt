@@ -1,0 +1,17 @@
+SpeechRecognition
+pyaudio
+pyttsx3
+edge-tts
+sounddevice
+soundfile
+numpy
+scipy
+librosa
+psutil
+pillow
+pystray
+pywebview
+webrtcvad-wheels
+torch            # CPU build: pip install torch --index-url https://download.pytorch.org/whl/cpu
+pyinstaller      # only for building the installer
+# then: pip install resemblyzer --no-deps   (its webrtcvad dependency doesn't build on Windows)
