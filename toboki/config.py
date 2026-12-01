@@ -65,6 +65,15 @@ DEFAULT_CONFIG = {
         "github": "https://github.com",
         "wikipedia": "https://www.wikipedia.org",
     },
+    "browser_agent": {
+        "enabled": True,
+        "headless": False,
+        "backend": "ollama",                     # decision backend; see browser_agent.make_backend
+        "model": "qwen2.5:7b",
+        "num_ctx": 8192,
+        "max_steps": 15,
+        "allowed_domains": ["google.com", "wikipedia.org", "github.com", "youtube.com"],
+    },
 }
 
 

@@ -284,6 +284,7 @@ class App(UI):
     def quit(self):
         self.quitting = True
         if self.bot:
+            self.bot.stop_browsing()
             self.bot.running = False
         try:
             self.tray.stop()

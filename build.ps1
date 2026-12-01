@@ -7,7 +7,7 @@ python -c "from toboki.icon import save_ico; save_ico('assets/toboki.ico')"
 python -m PyInstaller --noconfirm --clean --windowed --name Toboki --icon assets\toboki.ico `
   --collect-data resemblyzer --collect-data librosa --collect-data speech_recognition `
   --collect-data edge_tts --hidden-import pystray._win32 --additional-hooks-dir pyi_hooks `
-  --add-data "toboki\ui;toboki\ui" --collect-all webview `
+  --add-data "toboki\ui;toboki\ui" --collect-all webview --collect-all playwright --hidden-import ollama `
   --exclude-module matplotlib --exclude-module IPython --exclude-module pytest `
   Toboki.pyw
 if ($LASTEXITCODE) { throw "PyInstaller failed" }

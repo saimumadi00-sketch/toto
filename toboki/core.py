@@ -29,6 +29,9 @@ JOKES = [
     "I'm not saying I'm perfect. I'm saying I was built that way.",
 ]
 
+YES = re.compile(r"\b(yes|yeah|yep|sure|do it|confirm|ok|okay|affirmative)\b")
+STOP = re.compile(r"\b(stop browsing|cancel)\b")
+
 
 class UI:
     """Callbacks the bot uses to talk to whatever front-end is attached."""
@@ -108,8 +111,18 @@ class VoiceBot:
         self.idle = threading.Event()     # set while paused and not touching the mic
         self.typed = []                   # commands typed in the window
         self.on_exit = lambda: None
+        self.agent_questions = []              # pending questions from the agent thread (dicts)
+        self._questions_lock = threading.Lock()
+        self.agent_thread = None
+        self.agent_cancel = threading.Event()
+        self.login_thread = None
 
         self.commands = [
+            # Browser agent first, anchored at the start: "browse to github and find the
+            # help page" would otherwise hit the help / open / search patterns below.
+            (r"^open (?:the )?toboki browser$", self.cmd_open_agent_browser),
+            (r"^(?:stop browsing|cancel(?: browsing| that| the task)?)$", self.cmd_stop_browsing),
+            (r"^(?:browse to|browse) (.+)|^on the web,? (.+)", self.cmd_browse),
             (r"\b(exit|quit|goodbye|shut yourself down|go offline)\b", self.cmd_exit),
             (r"\b(help|what can you do)\b", self.cmd_help),
             (r"search youtube for (.+)|youtube search (.+)|play (.+) on youtube", self.cmd_youtube),
@@ -207,13 +220,133 @@ class VoiceBot:
         if answer and self.owner_check() is False:
             self.say("That wasn't my owner's voice.")
             return False
-        return bool(re.search(r"\b(yes|yeah|yep|sure|do it|confirm|ok|okay|affirmative)\b", answer or ""))
+        return bool(YES.search(answer or ""))
+
+    def confirm_strict(self) -> bool:
+        """confirm() for the browser agent: with the voice lock on, the reply must
+        positively match the owner - a too-short 'yes' doesn't count."""
+        lock_on = self.auth is not None and self.auth.enrolled and self.cfg["voice_lock"]
+        for attempt in range(2):
+            self.ui.state("awake")
+            answer = self.hear(timeout=6)
+            if self.typed:                       # typed in the window while listening: trusted
+                text = self.typed.pop(0)
+                self.ui.log("you", text)
+                return self._reply(text)
+            if answer:
+                self.ui.log("you", answer)
+            if answer and STOP.search(answer):   # "stop browsing" said as the answer
+                return self._reply(answer)
+            verdict = self.owner_check() if (answer and lock_on) else True
+            if verdict is None and attempt == 0:
+                self.say("I couldn't verify your voice. Say 'yes, go ahead'.")
+                continue
+            if verdict is not True:
+                if verdict is False:
+                    self.say("That wasn't my owner's voice.")
+                return False
+            return bool(YES.search(answer or ""))
+        return False
+
+    # ---------------- browser agent ----------------
+    @property
+    def is_browsing(self) -> bool:
+        return self.agent_thread is not None and self.agent_thread.is_alive()
+
+    def ask_owner(self, question: str, timeout: float = 20) -> bool:
+        """Called on the agent thread. The main loop asks the question by voice, so
+        only one thread ever touches the microphone. Unanswered = no."""
+        item = {"q": question, "done": threading.Event(), "answer": False,
+                "taken": False, "asked": None}
+        with self._questions_lock:
+            self.agent_questions.append(item)
+        start = time.monotonic()
+        while not item["done"].wait(0.2):
+            if self.agent_cancel.is_set():
+                item["done"].set()
+                return False
+            if item["taken"]:                    # owner is being asked right now: no timeout
+                continue
+            if time.monotonic() - (item["asked"] or start) > timeout:
+                item["done"].set()               # a late reply is ignored
+                return False
+        return item["answer"]
+
+    def _pending_question(self):
+        with self._questions_lock:
+            self.agent_questions = [q for q in self.agent_questions if not q["done"].is_set()]
+            return self.agent_questions[0] if self.agent_questions else None
+
+    def _reply(self, text: str) -> bool:
+        """Typed or spoken reply to an agent question; 'stop browsing' cancels the task."""
+        if STOP.search(text.lower()):
+            self.stop_browsing()
+            self.say("Stopping the browser task.")
+            return False
+        return bool(YES.search(text.lower()))
+
+    def service_question(self) -> bool:
+        item = self._pending_question()
+        if item is None:
+            return False
+        if self.listener is None:                # no microphone: announce, wait for typing
+            if item["asked"] is None:
+                item["asked"] = time.monotonic()
+                self.say(item["q"])
+            return False
+        item["taken"] = True
+        self.say(item["q"])
+        item["answer"] = self.confirm_strict()
+        item["done"].set()
+        return True
+
+    def answer_typed(self, text: str) -> bool:
+        """A pending agent question is answered by the next thing typed in the window."""
+        item = self._pending_question()
+        if item is None:
+            return False
+        self.ui.log("you", text)
+        item["answer"] = self._reply(text)
+        item["done"].set()
+        return True
+
+    def start_browser_task(self, task: str, start_url: str | None = None) -> None:
+        from .browser_agent import BrowserAgent
+        from .config import save_config
+        ba = self.cfg["browser_agent"]
+
+        def save_domain(host):
+            if host not in ba["allowed_domains"]:
+                ba["allowed_domains"].append(host)
+                save_config(self.cfg)
+
+        def work():
+            agent = BrowserAgent(ba, ask=self.ask_owner, say=self.say,
+                                 log=lambda t: self.ui.log("agent", t), save_domain=save_domain)
+            agent.cancel = self.agent_cancel
+            try:
+                answer = agent.run(task, start_url)
+            except Exception as exc:
+                self.ui.log("system", f"Browser agent error: {exc!r}")
+                answer = f"The browser task failed: {str(exc).splitlines()[0] if str(exc) else type(exc).__name__}."
+            if answer != "Stopped.":             # "stop browsing" already said so
+                self.say(answer)
+
+        self.agent_cancel.clear()
+        self.say("On it.")
+        self.agent_thread = threading.Thread(target=work, daemon=True)
+        self.agent_thread.start()
+
+    def stop_browsing(self) -> None:
+        self.agent_cancel.set()
 
     # ---------------- main loop ----------------
     def run(self) -> None:
         while self.running:
             if self.typed:
-                self.handle(self.typed.pop(0))
+                entry = self.typed.pop(0)
+                if not self.answer_typed(entry):
+                    self.handle(entry)
                 continue
             if self.paused.is_set():
                 self.idle.set()
@@ -221,6 +354,8 @@ class VoiceBot:
                 time.sleep(0.15)
                 continue
             self.idle.clear()
+            if self.service_question():
+                continue
             self.ui.state("standby")
 
             heard = self.hear(timeout=3)
@@ -265,7 +400,15 @@ class VoiceBot:
                     self.say("Something went wrong with that.")
                 self.ui.state("standby")
                 return
-        self.say(f"I don't know how to {command} yet. Should I search the web for it?")
+        if self.cfg["browser_agent"]["enabled"] and not self.is_browsing:
+            self.say(f"I don't know how to {command} yet. Should I try it in the browser?")
+            if self.confirm():
+                self.start_browser_task(command)
+                self.ui.state("standby")
+                return
+            self.say("Should I search Google for it instead?")
+        else:
+            self.say(f"I don't know how to {command} yet. Should I search the web for it?")
         if self.confirm():
             webbrowser.open("https://www.google.com/search?q=" + urllib.parse.quote(command))
         self.ui.state("standby")
@@ -282,7 +425,50 @@ class VoiceBot:
     def cmd_help(self, m):
         self.say("I can open and close apps and websites, search Google or YouTube, tell the time, "
                  "control volume and music, take screenshots, check battery and system status, "
-                 "type for you, and lock, sleep, restart or shut down this machine.")
+                 "type for you, lock, sleep, restart or shut down this machine, "
+                 "and do tasks on the web for you.")
+
+    def cmd_browse(self, m):
+        if not self.cfg["browser_agent"]["enabled"]:
+            self.say("The browser agent is turned off in settings.")
+        elif self.is_browsing:
+            self.say("I'm already working on a browser task. Say stop browsing to cancel it.")
+        elif self.login_thread is not None and self.login_thread.is_alive():
+            self.say("Close the Toboki browser first.")
+        else:
+            from .browser_agent import parse_browse
+            text = m.group(1) or m.group(2)
+            if m.group(1):                         # "browse to <site> and <task>"
+                task, start_url = parse_browse(text, self.cfg["websites"])
+            else:                                  # "on the web, <task>"
+                task, start_url = text.strip(), None
+            self.start_browser_task(task, start_url)
+
+    def cmd_stop_browsing(self, m):
+        if self.is_browsing:
+            self.stop_browsing()
+            self.say("Stopping the browser task.")
+        else:
+            self.say("There's no browser task running.")
+
+    def cmd_open_agent_browser(self, m):
+        if self.is_browsing:
+            self.say("I'm using that browser for a task right now. Say stop browsing first.")
+            return
+        if self.login_thread is not None and self.login_thread.is_alive():
+            self.say("The Toboki browser is already open.")
+            return
+        from .browser_agent import open_profile_window
+
+        def work():
+            try:
+                open_profile_window(self.say)
+            except Exception as exc:
+                self.ui.log("system", f"Toboki browser error: {exc!r}")
+                self.say("I couldn't open the Toboki browser.")
+        self.say("Log in to the sites you want me to use, then close the window.")
+        self.login_thread = threading.Thread(target=work, daemon=True)
+        self.login_thread.start()
 
     def cmd_time(self, m):
         self.say("It's " + datetime.datetime.now().strftime("%I:%M %p").lstrip("0") + ".")

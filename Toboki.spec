@@ -11,6 +11,9 @@ datas += collect_data_files('speech_recognition')
 datas += collect_data_files('edge_tts')
 tmp_ret = collect_all('webview')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+tmp_ret = collect_all('playwright')          # includes the Node driver used to install Chromium
+datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+hiddenimports += ['ollama']
 
 
 a = Analysis(
