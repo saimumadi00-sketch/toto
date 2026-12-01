@@ -12,7 +12,7 @@ def launch_command() -> str:
     if FROZEN:
         return f'"{sys.executable}" --minimized'
     pythonw = Path(sys.executable).with_name("pythonw.exe")
-    script = Path(__file__).resolve().parent.parent / "Ulton.pyw"
+    script = Path(__file__).resolve().parent.parent / "Toboki.pyw"
     return f'"{pythonw}" "{script}" --minimized'
 
 

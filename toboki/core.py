@@ -135,7 +135,7 @@ class VoiceBot:
             (r"\b(joke)\b", self.cmd_joke),
             (r"\b(hello|hi|hey)\b", lambda m: self.say("Hello. What do you need?")),
             (r"how are you", lambda m: self.say("All systems are running smoothly. Better than ever, actually.")),
-            (r"your name|who are you", lambda m: self.say("I'm Ulton. I run this machine, for you.")),
+            (r"your name|who are you", lambda m: self.say("I'm Toboki. I run this machine, for you.")),
         ]
 
     # ---------------- helpers ----------------
@@ -144,7 +144,7 @@ class VoiceBot:
         return [self.cfg["wake_word"].lower()] + [w.lower() for w in self.cfg["wake_word_aliases"]]
 
     def say(self, text: str) -> None:
-        self.ui.log("ulton", text)
+        self.ui.log("toboki", text)
         self.ui.state("speaking")
         try:
             self.voice.say(text)

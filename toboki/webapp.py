@@ -1,5 +1,5 @@
 """
-Ulton desktop app: a WebView2 window (HTML/CSS UI in ulton/ui/index.html)
+Toboki desktop app: a WebView2 window (HTML/CSS UI in toboki/ui/index.html)
 plus a system-tray icon. The bot runs on a worker thread; events for the page
 are batched by an emitter thread and pushed with evaluate_js.
 """
@@ -46,7 +46,7 @@ class App(UI):
         self.voice = Voice(self.cfg, on_level=self._on_level, on_log=self.log)
 
         self.window = webview.create_window(
-            "Ulton", url=str(UI_FILE), js_api=Api(self), width=440, height=720,
+            "Toboki", url=str(UI_FILE), js_api=Api(self), width=440, height=720,
             min_size=(360, 520), background_color="#1c1c20",
             hidden=start_hidden or self.cfg.get("start_minimized", False),
         )
@@ -89,7 +89,7 @@ class App(UI):
                 self._level = None
             if batch and self.page_ready:
                 try:
-                    self.window.evaluate_js(f"ulton.events({json.dumps(batch)})")
+                    self.window.evaluate_js(f"toboki.events({json.dumps(batch)})")
                 except Exception:
                     pass
 
@@ -165,7 +165,7 @@ class App(UI):
         if self.cfg["voice_lock"]:
             self._load_auth()
 
-        self.bot.say("Ulton online.")
+        self.bot.say("Toboki online.")
         if self.listener is None:
             self.state("error")
         self.bot.run()
@@ -266,7 +266,7 @@ class App(UI):
         if not getattr(self, "_hinted", False):
             self._hinted = True
             try:
-                self.tray.notify("Ulton is still running in the system tray.", "Ulton")
+                self.tray.notify("Toboki is still running in the system tray.", "Toboki")
             except Exception:
                 pass
 
@@ -298,12 +298,12 @@ class App(UI):
     def _start_tray(self):
         paused = lambda item: bool(self.bot and self.bot.paused.is_set())
         menu = pystray.Menu(
-            pystray.MenuItem("Open Ulton", lambda: self.show(), default=True),
+            pystray.MenuItem("Open Toboki", lambda: self.show(), default=True),
             pystray.MenuItem("Pause listening", lambda: self.toggle_pause(), checked=paused),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Quit", lambda: self.quit()),
         )
-        self.tray = pystray.Icon("Ulton", make_icon(64), "Ulton", menu)
+        self.tray = pystray.Icon("Toboki", make_icon(64), "Toboki", menu)
         self.tray.run_detached()
 
     def run(self):

@@ -2,7 +2,7 @@
 from PyInstaller.utils.hooks import collect_data_files
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('ulton/ui', 'ulton/ui')]
+datas = [('toboki/ui', 'toboki/ui')]
 binaries = []
 hiddenimports = ['pystray._win32']
 datas += collect_data_files('resemblyzer')
@@ -14,7 +14,7 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 
 a = Analysis(
-    ['Ulton.pyw'],
+    ['Toboki.pyw'],
     pathex=[],
     binaries=binaries,
     datas=datas,
@@ -33,7 +33,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='Ulton',
+    name='Toboki',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -44,7 +44,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['assets/ulton.ico'],
+    icon=['assets/toboki.ico'],
 )
 coll = COLLECT(
     exe,
@@ -53,5 +53,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='Ulton',
+    name='Toboki',
 )

@@ -15,7 +15,7 @@ MIN_SPEECH_SECONDS = 0.6
 MIN_ENROLL_SECONDS = 1.5
 
 ENROLL_SENTENCES = [
-    "Ulton, open notepad and then search the web for the weather tomorrow.",
+    "Toboki, open notepad and then search the web for the weather tomorrow.",
     "The quick brown fox jumps over the lazy dog near the riverbank.",
     "My voice is my password, so only I can give you commands.",
     "Turn the volume up a little and play the next song on my playlist.",

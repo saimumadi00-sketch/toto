@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ulton</title>
+<title>Toboki</title>
 <style>
   :root {
     --bg: #1c1c20;
@@ -96,7 +96,7 @@
   .msg.you { justify-content: flex-end; }
   .msg.you .bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 6px; }
   .msg.you .bubble.typed { background: var(--surface-3); color: var(--text); }
-  .msg.ulton .bubble { background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 6px; }
+  .msg.toboki .bubble { background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 6px; }
   .msg .meta { font-size: 11px; color: var(--faint); align-self: flex-end; margin: 0 6px 2px; white-space: nowrap; }
   .note { text-align: center; color: var(--faint); font-size: 12px; margin: 10px 0; animation: pop .22s ease-out; }
   .note.lock { color: var(--lock); }
@@ -255,7 +255,7 @@
 <header>
   <div class="orb" id="orb"></div>
   <div class="title">
-    <h1>Ulton</h1>
+    <h1>Toboki</h1>
     <div class="status" id="status">Starting up…</div>
   </div>
   <span class="chip" id="lockChip" title="Voice lock"></span>
@@ -268,7 +268,7 @@
 <main id="chat">
   <div class="empty" id="empty">
     <div class="orb big-orb"></div>
-    <h2 id="emptyTitle">Say “Ulton”</h2>
+    <h2 id="emptyTitle">Say “Toboki”</h2>
     <div>then tell me what to do — or type below.</div>
     <div class="suggestions">
       <button>What time is it?</button>
@@ -282,7 +282,7 @@
 
 <div class="banner" id="enrollBanner" hidden>
   <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-  <div><b>Voice lock isn't set up.</b><br>Teach Ulton your voice so it ignores everyone else.</div>
+  <div><b>Voice lock isn't set up.</b><br>Teach Toboki your voice so it ignores everyone else.</div>
   <button class="btn lock" data-action="enroll">Set up</button>
 </div>
 
@@ -373,7 +373,7 @@
         <label class="switch"><input type="checkbox" id="startMin"><span></span></label>
       </div>
       <div class="row stack">
-        <div class="label">Microphone<small>Takes effect after restarting Ulton</small></div>
+        <div class="label">Microphone<small>Takes effect after restarting Toboki</small></div>
         <select id="micSel"></select>
       </div>
     </div>
@@ -381,7 +381,7 @@
     <div class="section-title">Apps &amp; websites</div>
     <div class="card">
       <div class="row">
-        <div class="label">Things Ulton can open<small>Add your own apps and sites to the list</small></div>
+        <div class="label">Things Toboki can open<small>Add your own apps and sites to the list</small></div>
         <button class="btn" data-action="open_config">Edit list</button>
       </div>
       <div class="row">
@@ -397,7 +397,7 @@
 <!-- ======================= enrollment ======================= -->
 <div class="modal" id="enrollModal">
   <div class="dialog">
-    <h3>Teach Ulton your voice</h3>
+    <h3>Teach Toboki your voice</h3>
     <div class="sub" id="enrollSub">Read each sentence out loud, at your normal distance from the mic.</div>
     <div class="steps" id="steps"></div>
     <div class="sentence" id="sentence">Getting the microphone ready…</div>
@@ -436,7 +436,7 @@ const cap = (s) => (s || "").charAt(0).toUpperCase() + (s || "").slice(1);
 const api = () => window.pywebview.api;
 
 /* ---------------- events from Python ---------------- */
-window.ulton = {
+window.toboki = {
   events(list) { list.forEach(handle); },
 };
 function handle(e) {
@@ -463,7 +463,7 @@ function addLog(who, text, time, typed) {
   const chat = $("#chat");
   const atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 60;
   let el;
-  if (who === "you" || who === "ulton") {
+  if (who === "you" || who === "toboki") {
     el = document.createElement("div");
     el.className = "msg " + who;
     const b = document.createElement("div");
@@ -575,12 +575,12 @@ function renderSettings() {
   $("#micSel").innerHTML = `<option value="">Windows default</option>` +
     s.mics.map(m => `<option value="${m.index}">${m.name}</option>`).join("");
   $("#micSel").value = s.mic_index ?? "";
-  $("#about").textContent = `Ulton ${s.version}`;
+  $("#about").textContent = `Toboki ${s.version}`;
 }
 
 function save() { api().save_settings(S.settings); }
 
-$("#wake").addEventListener("change", (e) => { S.settings.wake_word = e.target.value.trim().toLowerCase() || "ulton"; save(); setState(S.state); });
+$("#wake").addEventListener("change", (e) => { S.settings.wake_word = e.target.value.trim().toLowerCase() || "toboki"; save(); setState(S.state); });
 [["#requireWake", "require_wake_word"], ["#autostart", "autostart"], ["#startMin", "start_minimized"], ["#lockOn", "voice_lock"]]
   .forEach(([sel, key]) => $(sel).addEventListener("change", (e) => { S.settings[key] = e.target.checked; save(); }));
 $("#thAuto").addEventListener("change", (e) => {
@@ -621,7 +621,7 @@ function enrollEvent(e) {
   } else if (e.kind === "done") {
     $("#steps").querySelectorAll("i").forEach(i => i.className = "done");
     $("#enrollSub").textContent = "All set.";
-    $("#sentence").textContent = "Ulton now knows your voice and will ignore everyone else.";
+    $("#sentence").textContent = "Toboki now knows your voice and will ignore everyone else.";
     $("#enrollStatus").textContent = `Strictness ${e.threshold.toFixed(2)}`;
     $("#enrollClose").textContent = "Done";
   } else if (e.kind === "closed") {

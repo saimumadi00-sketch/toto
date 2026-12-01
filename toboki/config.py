@@ -20,7 +20,7 @@ VOICE_PRESETS = {
 }
 
 DEFAULT_CONFIG = {
-    "wake_word": "ulton",
+    "wake_word": "toboki",
     "wake_word_aliases": ["alton", "ultron", "elton", "hilton", "walton", "ulten"],
     "require_wake_word": True,
     "language": "en-US",

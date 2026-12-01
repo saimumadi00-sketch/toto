@@ -1,5 +1,5 @@
 """
-Ulton's voice: a deep, calm neural voice run through a small effects chain
+Toboki's voice: a deep, calm neural voice run through a small effects chain
 that makes it sound like a synthetic intelligence.
 
     neural TTS (Microsoft Edge voices, online)   - or Windows SAPI offline
